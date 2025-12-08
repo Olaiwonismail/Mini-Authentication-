@@ -125,7 +125,7 @@ def revoke_api_key(current_user, key_id):
     return jsonify({'message': 'API key revoked successfully'}), 200
 
 
-@app.route('/keys/<int:key_id>', methods=['DELETE'])
+@app.route('/keys/delete/<int:key_id>', methods=['DELETE'])
 @require_user_auth
 def delete_api_key(current_user, key_id):
     api_key = APIKey.query.filter_by(id=key_id, user_id=current_user.id).first()

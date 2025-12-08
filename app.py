@@ -6,7 +6,7 @@ import jwt
 import secrets
 from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
-
+import hashlib
 app = Flask(__name__)
 app.config.from_object(Config)
 db.init_app(app)
@@ -84,12 +84,19 @@ def login():
 @require_user_auth
 def create_api_key(current_user):
     data = request.get_json() or {}
-    
+    existing_count = APIKey.query.filter_by(user_id=current_user.id).count()
+
+    if existing_count >= 5:
+        return jsonify({
+            'error': 'API key limit reached (max 5 keys per user)'
+        }), 400
+
     key = secrets.token_urlsafe(32)
+    hashed_key = hashlib.sha256(key.encode()).hexdigest()
     expires_in_days = data.get('expires_in_days', 30)
     
     api_key = APIKey(
-        key=key,
+        key=hashed_key,
         user_id=current_user.id,
         name=data.get('name', 'Unnamed Key'),
         expires_at=datetime.utcnow() + timedelta(days=expires_in_days)
@@ -117,6 +124,20 @@ def revoke_api_key(current_user, key_id):
     
     return jsonify({'message': 'API key revoked successfully'}), 200
 
+
+@app.route('/keys/<int:key_id>', methods=['DELETE'])
+@require_user_auth
+def delete_api_key(current_user, key_id):
+    api_key = APIKey.query.filter_by(id=key_id, user_id=current_user.id).first()
+    
+    if not api_key:
+        return jsonify({'error': 'API key not found'}), 404
+    
+    db.session.delete(api_key)
+    db.session.commit()
+    
+    return jsonify({'message': 'API key deleted successfully'}), 200
+
 @app.route('/keys/list', methods=['GET'])
 @require_user_auth
 def list_api_keys(current_user):
@@ -142,8 +163,9 @@ def require_api_key(f):
         if not api_key:
             return jsonify({'error': 'API key required'}), 401
         
-        key = APIKey.query.filter_by(key=api_key).first()
-        
+        # key = APIKey.query.filter_by(key=api_key).first()
+        incoming_hash = hashlib.sha256(api_key.encode()).hexdigest()
+        key = APIKey.query.filter_by(key=incoming_hash).first()
         if not key:
             return jsonify({'error': 'Invalid API key'}), 401
         

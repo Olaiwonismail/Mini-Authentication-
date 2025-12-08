@@ -93,7 +93,7 @@ def create_api_key(current_user):
 
     key = secrets.token_urlsafe(32)
     hashed_key = hashlib.sha256(key.encode()).hexdigest()
-    expires_in_days = data.get('expires_in_days', 30)
+    expires_in_days = data.get('expires_in_days', data.get('expires_in', 30))
     
     api_key = APIKey(
         key=hashed_key,
